@@ -371,7 +371,7 @@
 			maps = storedMaps.map(normalizeMap);
 			loadMap(maps[0]);
 		} else {
-			const starter = createStarterMap();
+			const starter = createBlankMap('New mind map');
 			await db.maps.put(starter);
 			maps = [starter];
 			loadMap(starter);
@@ -424,31 +424,14 @@
 		};
 	}
 
-	function createStarterMap(): SavedMindMap {
+	function createBlankMap(title = 'New mind map'): SavedMindMap {
 		const now = Date.now();
-		const root = createNode('Anti-Crisis Plan', 'crisis_alert', 'category', null, 1);
-		const money = createNode('Money', 'savings', 'category', root.id, 2);
-		const health = createNode('Health', 'health_and_safety', 'category', root.id, 2);
-		const admin = createNode('Admin', 'fact_check', 'category', root.id, 2);
-		const bills = createNode('Pay urgent bills', 'receipt_long', 'task', money.id, 1);
-		const appointment = createNode('Book check-up', 'medical_services', 'task', health.id, 2);
-		const documents = createNode('Find key documents', 'folder_special', 'task', admin.id, 3);
-		const reset = createNode('Reset for 10 minutes', 'self_improvement', 'task', root.id, 1);
-		const starterNodes = applyRadialPositions([
-			root,
-			money,
-			health,
-			admin,
-			bills,
-			appointment,
-			documents,
-			reset
-		]);
+		const root = createNode(title, 'crisis_alert', 'category', null, 1);
 
 		return {
 			id: createId('map'),
 			title: root.title,
-			nodes: starterNodes,
+			nodes: [root],
 			layoutMode: 'radial',
 			createdAt: now,
 			updatedAt: now
@@ -498,9 +481,7 @@
 	async function createNewMap() {
 		if (!db) return;
 
-		const map = createStarterMap();
-		map.nodes[0].title = 'New mind map';
-		map.title = 'New mind map';
+		const map = createBlankMap();
 		await db.maps.put(map);
 		maps = [map, ...maps];
 		loadMap(map);
@@ -549,7 +530,7 @@
 				maps = remaining;
 				loadMap(remaining[0]);
 			} else {
-				const starter = createStarterMap();
+				const starter = createBlankMap('New mind map');
 				await db.maps.put(starter);
 				maps = [starter];
 				loadMap(starter);

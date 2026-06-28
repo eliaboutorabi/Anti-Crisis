@@ -21,6 +21,7 @@
 	type NodeKind = 'category' | 'task';
 	type Priority = 1 | 2 | 3 | 4;
 	type LayoutMode = 'radial' | 'expanded';
+	type Theme = 'light' | 'dark';
 
 	type MindNode = {
 		id: string;
@@ -78,7 +79,7 @@
 	const edgeTypes = { floating: FloatingMindEdge };
 	const defaultEdgeOptions = {
 		type: 'floating',
-		style: 'stroke: #55726a; stroke-width: 2.4;'
+		style: 'stroke: var(--edge-category); stroke-width: 2.4;'
 	};
 
 	const iconCatalog = [
@@ -339,6 +340,8 @@
 	let selectedNodeId = $state('');
 	let iconQuery = $state('');
 	let layoutMode = $state<LayoutMode>('radial');
+	let theme = $state<Theme>('light');
+	let themeReady = $state(false);
 	let saveState = $state<'idle' | 'saving' | 'saved'>('idle');
 	let leftPanelCollapsed = $state(false);
 	let rightPanelCollapsed = $state(false);
@@ -358,8 +361,17 @@
 
 		return matches.slice(0, 180);
 	});
+	let themePalette = $derived(getThemePalette(theme));
 
 	onMount(async () => {
+		const storedTheme = localStorage.getItem('anti-crisis-theme');
+		if (storedTheme === 'light' || storedTheme === 'dark') {
+			theme = storedTheme;
+		} else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+			theme = 'dark';
+		}
+		themeReady = true;
+
 		db = new Dexie('anti-crisis-mindmaps') as AntiCrisisDatabase;
 		db.version(1).stores({
 			maps: '&id, updatedAt, createdAt'
@@ -378,6 +390,13 @@
 		}
 
 		hydrated = true;
+	});
+
+	$effect(() => {
+		if (!themeReady || typeof document === 'undefined') return;
+		document.documentElement.dataset.theme = theme;
+		document.documentElement.style.colorScheme = theme;
+		localStorage.setItem('anti-crisis-theme', theme);
 	});
 
 	$effect(() => {
@@ -401,6 +420,42 @@
 
 	function createId(prefix: string) {
 		return `${prefix}-${crypto.randomUUID()}`;
+	}
+
+	function getThemePalette(currentTheme: Theme) {
+		return currentTheme === 'dark'
+			? {
+					canvas: '#151914',
+					root: '#f0c66f',
+					category: '#7fc5b6',
+					task: '#f09a71',
+					selected: '#f6d47c',
+					exportBackground: '#151914',
+					exportText: '#f5ead8',
+					exportNode: '#20271f',
+					exportTaskNode: '#34241f',
+					exportRoot: '#223026',
+					exportNodeStroke: '#526153',
+					exportTaskStroke: '#a95f47'
+				}
+			: {
+					canvas: '#fdfbf6',
+					root: '#17362f',
+					category: '#55726a',
+					task: '#bd6b46',
+					selected: '#17362f',
+					exportBackground: '#fdfbf6',
+					exportText: '#172026',
+					exportNode: '#fffdf7',
+					exportTaskNode: '#fff4ed',
+					exportRoot: '#17362f',
+					exportNodeStroke: '#b9c8bd',
+					exportTaskStroke: '#d49a70'
+				};
+	}
+
+	function toggleTheme() {
+		theme = theme === 'dark' ? 'light' : 'dark';
 	}
 
 	function createNode(
@@ -677,8 +732,8 @@
 				class: node.kind === 'task' ? 'task-edge' : 'category-edge',
 				style:
 					node.kind === 'task'
-						? 'stroke: #bd6b46; stroke-width: 2.4;'
-						: 'stroke: #55726a; stroke-width: 2.4;',
+						? 'stroke: var(--edge-task); stroke-width: 2.4;'
+						: 'stroke: var(--edge-category); stroke-width: 2.4;',
 				data: {
 					bend: node.branchBend,
 					curveOffset: node.branchCurveOffset,
@@ -827,7 +882,7 @@
 				const parent = node.parentId ? byId.get(node.parentId) : undefined;
 				if (!parent) return '';
 
-				const color = node.kind === 'task' ? '#bd6b46' : '#55726a';
+				const color = node.kind === 'task' ? themePalette.task : themePalette.category;
 				const path = getExportBranchPath(parent, node, minX, minY);
 
 				return `<path d="${path}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" />`;
@@ -837,15 +892,23 @@
 			.map((node) => {
 				const x = node.position.x - minX;
 				const y = node.position.y - minY;
-				const fill = node.parentId ? (node.kind === 'task' ? '#fff4ed' : '#fffdf7') : '#17362f';
-				const stroke = node.parentId ? (node.kind === 'task' ? '#d49a70' : '#b9c8bd') : '#17362f';
-				const text = node.parentId ? '#172026' : '#fffaf1';
-				const iconColor = node.parentId ? (node.kind === 'task' ? '#a44e2f' : '#28655b') : '#f7d68a';
+				const fill = node.parentId
+					? node.kind === 'task'
+						? themePalette.exportTaskNode
+						: themePalette.exportNode
+					: themePalette.exportRoot;
+				const stroke = node.parentId
+					? node.kind === 'task'
+						? themePalette.exportTaskStroke
+						: themePalette.exportNodeStroke
+					: themePalette.exportRoot;
+				const text = node.parentId ? themePalette.exportText : theme === 'dark' ? '#151914' : '#fffaf1';
+				const iconColor = node.parentId ? (node.kind === 'task' ? themePalette.task : themePalette.category) : theme === 'dark' ? '#151914' : '#f7d68a';
 
 				return `<g transform="translate(${x}, ${y})"><rect width="${nodeWidth}" height="${nodeHeight}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2"/><text x="22" y="50" font-family="Material Symbols Rounded" font-size="30" fill="${iconColor}">${escapeXml(node.icon)}</text><text x="66" y="36" font-family="Outfit, Arial" font-size="16" font-weight="700" fill="${text}">${escapeXml(node.title)}</text><text x="66" y="59" font-family="Outfit, Arial" font-size="12" font-weight="700" fill="${text}" opacity="0.68">${node.kind === 'task' ? priorityMeta[node.priority].short : `${getChildren(node.id).length} branches`}</text></g>`;
 			})
 			.join('');
-		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fdfbf6"/>${edgeMarkup}${nodeMarkup}</svg>`;
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="${themePalette.exportBackground}"/>${edgeMarkup}${nodeMarkup}</svg>`;
 		const blob = new Blob([svg], { type: 'image/svg+xml' });
 		const link = document.createElement('a');
 		link.href = URL.createObjectURL(blob);
@@ -946,6 +1009,23 @@
 
 <svelte:head>
 	<title>Anti-Crisis Mind Map</title>
+	<script>
+		(() => {
+			try {
+				const storedTheme = localStorage.getItem('anti-crisis-theme');
+				const theme =
+					storedTheme === 'light' || storedTheme === 'dark'
+						? storedTheme
+						: window.matchMedia('(prefers-color-scheme: dark)').matches
+							? 'dark'
+							: 'light';
+				document.documentElement.dataset.theme = theme;
+				document.documentElement.style.colorScheme = theme;
+			} catch {
+				document.documentElement.dataset.theme = 'light';
+			}
+		})();
+	</script>
 	<meta
 		name="description"
 		content="A browser-persisted mind mapping tool for organizing anti-crisis priorities."
@@ -1043,6 +1123,15 @@
 				<button
 					class="icon-command"
 					type="button"
+					aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+					title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+					onclick={toggleTheme}
+				>
+					<span class="material-symbols-rounded">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
+				</button>
+				<button
+					class="icon-command"
+					type="button"
 					aria-label="Toggle inspector"
 					onclick={() => (rightPanelCollapsed = !rightPanelCollapsed)}
 				>
@@ -1083,10 +1172,10 @@
 					zoomable
 					nodeColor={(node) =>
 						node.id === selectedNodeId
-							? '#17362f'
+							? themePalette.selected
 							: nodes.find((item) => item.id === node.id)?.kind === 'task'
-								? '#bd6b46'
-								: '#55726a'}
+								? themePalette.task
+								: themePalette.category}
 				/>
 			</SvelteFlow>
 		</div>
